@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Harmless Prank Demo</title>
+  <style>
+    :root{ --overlay-bg: rgba(10,10,10,0.95); --accent: #ff3b30; }
+    html,body{ height:100%; margin:0; font-family: system-ui, "Segoe UI", Roboto, -apple-system, "Noto Sans", sans-serif; background:#0b0b0f; color:#eee; -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale; }
+    .center{ display:flex; align-items:center; justify-content:center; height:100%; flex-direction:column; gap:12px; padding:20px; box-sizing:border-box; }
+    .note { max-width:820px; text-align:center; font-size:16px; opacity:.95; line-height:1.4; }
+    .mobile-only { display:none; width:100%; height:100%; position:fixed; inset:0; z-index:9999; }
+    .overlay { position:fixed; inset:0; background:var(--overlay-bg); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; padding:20px; box-sizing:border-box; overflow:hidden; }
+    .big { font-size:20vw; line-height:0.9; font-weight:800; letter-spacing:2px; color:var(--accent); text-shadow:0 2px 12px rgba(0,0,0,.6); }
+    .warn { font-size:clamp(14px,4vw,22px); text-align:center; max-width:760px; }
+    .sub { opacity:.9; font-size:13px; }
+    .controls { display:flex; gap:10px; margin-top:6px; }
+    button { padding:10px 14px; border-radius:10px; border:0; cursor:pointer; font-weight:600; }
+    button.primary { background:#222; color:#fff; box-shadow:0 4px 18px rgba(0,0,0,.4); }
+    button.ghost { background:transparent; color:#fff; border:1px solid rgba(255,255,255,.08); }
+    .garbage { width:100%; max-width:900px; height:34vh; overflow:hidden; font-family: monospace; font-size:12px; color:#c6c6c6; background:rgba(0,0,0,.18); border-radius:8px; padding:10px; box-sizing:border-box; border:1px solid rgba(255,255,255,.03); }
+    .hidden { display:none !important; }
+    @keyframes flicker { 0% { opacity:1 } 50% { opacity:.5 } 100% { opacity:1 } }
+    .flicker { animation: flicker 1.2s infinite; }
+    .desktop-hint { font-size:14px; opacity:.9; color:#bbb; }
+    .safe-label { background: #0b0; color:#001; padding:6px 10px; border-radius:999px; font-weight:700; letter-spacing:0.6px; }
+    .consent-modal { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,.6); z-index:10000; }
+    .consent-box { background:#fff; color:#000; padding:20px; border-radius:12px; max-width:480px; width:94%; box-shadow:0 10px 40px rgba(0,0,0,.4); text-align:center; }
+    .consent-box h2{ margin:0 0 8px 0; font-size:18px; }
+    .consent-box p{ margin:0 0 16px 0; color:#333; }
+    .consent-actions{ display:flex; gap:10px; justify-content:center; }
+    .consent-actions button{ padding:10px 12px; border-radius:8px; border:0; cursor:pointer; }
+    .btn-accept{ background:#0b7; color:#012; font-weight:700; }
+    .btn-decline{ background:#eee; color:#222; }
+  </style>
+</head>
+<body>
+  <div id="main" class="center">
+    <div class="note">
+      <strong>This is a clearly labeled harmless prank demo.</strong>
+      <p class="sub">It will not delete or damage any files. Please only use it on people who gave explicit permission.</p>
+    </div>
+
+    <div id="desktopMessage" class="note desktop-hint">
+      If you are on a desktop/laptop, this page will show a notice — open it on a mobile device to view the prank effect.
+    </div>
+
+    <div style="margin-top:18px;">
+      <small class="sub">Test on your phone. Consent is required before the prank starts.</small>
+    </div>
+  </div>
+
+  <div id="consentModal" class="consent-modal" role="dialog" aria-modal="true">
+    <div class="consent-box">
+      <h2>Harmless Visual Prank — Consent Required</h2>
+      <p>By tapping <strong>Start Prank (I have permission)</strong> you confirm you have explicit permission from the person who will see this page. This demo performs visual effects only and does not modify or delete any data.</p>
+      <div class="consent-actions">
+        <button id="declineBtn" class="btn-decline">I do NOT have permission</button>
+        <button id="acceptBtn" class="btn-accept">Start Prank (I have permission)</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="mobileOverlay" class="mobile-only hidden" aria-hidden="true">
+    <div class="overlay" role="dialog" aria-modal="true">
+      <div class="big flicker">PRANK</div>
+      <div class="warn">
+        <div style="margin-bottom:8px;">
+          <strong style="font-size:18px;">NOTICE: <span class="safe-label">THIS IS A HARMLESS DEMO</span></strong>
+        </div>
+        <div style="font-size:15px;">This page shows simulated visual effects only. No files are harmed.</div>
+      </div>
+
+      <div class="garbage" id="garbageBox" aria-live="polite"></div>
+
+      <div class="controls">
+        <button id="stopBtn" class="primary">Stop Prank</button>
+        <button id="infoBtn" class="ghost">More Info</button>
+      </div>
+      <div style="margin-top:8px; font-size:12px; opacity:.85;">Prank will end automatically in <span id="timerLabel">10:00</span>.</div>
+    </div>
+  </div>
+
+  <script>
+    const DURATION_MS = 10 * 60 * 1000; // 10 minutes
+    const LINE_INTERVAL_MS = 1200;
+    function isMobile() {
+      return /Mobi|Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.matchMedia && window.matchMedia("(pointer:coarse)").matches;
+    }
+
+    const overlay = document.getElementById('mobileOverlay');
+    const garbage = document.getElementById('garbageBox');
+    const stopBtn = document.getElementById('stopBtn');
+    const infoBtn = document.getElementById('infoBtn');
+    const timerLabel = document.getElementById('timerLabel');
+    const desktopMsg = document.getElementById('desktopMessage');
+    const consentModal = document.getElementById('consentModal');
+    const acceptBtn = document.getElementById('acceptBtn');
+    const declineBtn = document.getElementById('declineBtn');
+
+    const seeds = [
+      "Scanning device...", "Kernel check -> simulated", "File index: 0x0F3A", "ACCESS: DENIED",
+      "Process: [unknown]", ">>> LOADING MODULE", "███ ███ ██ █", ">> system check: OK",
+      "cpu: 2% | mem: 12%", "connection: unstable", "Encryptor: idle", "NOTICE: UI SIMULATION",
+      "random@host:~$ cd /", ">>> bootsequence :: simulated", "frame buffer: glitch",
+      "!!! PRANK MODE ACTIVE !!!", "No files were harmed.", "This is only a visual demo."
+    ];
+
+    function randLine(){
+      const a = seeds[Math.floor(Math.random()*seeds.length)];
+      const b = Math.random().toString(36).slice(2,12);
+      return a + "  " + b;
+    }
+
+    function startPrank(durationMs){
+      overlay.classList.remove('hidden');
+      for(let i=0;i<6;i++){
+        const p = document.createElement('div');
+        p.textContent = randLine();
+        garbage.appendChild(p);
+      }
+      const lineTimer = setInterval(()=>{
+        const p = document.createElement('div');
+        p.textContent = randLine();
+        garbage.appendChild(p);
+        garbage.scrollTop = garbage.scrollHeight;
+      }, LINE_INTERVAL_MS);
+
+      let remaining = Math.max(0, Math.floor(durationMs/1000));
+      function updateTimerLabel(){
+        const mm = String(Math.floor(remaining/60)).padStart(2,'0');
+        const ss = String(remaining%60).padStart(2,'0');
+        timerLabel.textContent = `${mm}:${ss}`;
+      }
+      updateTimerLabel();
+      const countdown = setInterval(()=>{
+        remaining--;
+        if(remaining<=0){
+          clearInterval(countdown);
+        }
+        updateTimerLabel();
+      }, 1000);
+
+      const endTimeout = setTimeout(()=> {
+        cleanup();
+      }, durationMs);
+
+      stopBtn.onclick = ()=>{ cleanup(); };
+      infoBtn.onclick = ()=>{ alert("This page is a harmless visual demo — no files are changed. Always get permission before pranking."); };
+
+      function cleanup(){
+        clearInterval(lineTimer);
+        clearInterval(countdown);
+        clearTimeout(endTimeout);
+        overlay.classList.add('hidden');
+        garbage.innerHTML = "";
+        alert("Prank ended — nothing was harmed.");
+      }
+    }
+
+    acceptBtn.addEventListener('click', () => {
+      consentModal.style.display = 'none';
+      if(isMobile()){
+        setTimeout(()=> startPrank(DURATION_MS), 300);
+        desktopMsg && desktopMsg.classList.add('hidden');
+      } else {
+        alert("Open this page on a mobile device to see the effect.");
+      }
+    });
+
+    declineBtn.addEventListener('click', () => {
+      consentModal.style.display = 'none';
+      alert("Consent required. Prank cancelled.");
+    });
+  </script>
+</body>
+</html>
